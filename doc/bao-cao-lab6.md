@@ -32,3 +32,28 @@ Lần chạy `RUN_2026-12-23_14-22-14` hoàn tất 78/78 bước trong 96 giây 
 Netlist cuối có 87 cell `sky130_fd_sc_hd__dfxtp_1`, khớp với Yosys. Tổng số cell thay đổi do ánh xạ sang thư viện SKY130 và chèn thêm bộ đệm khi đặt, đi dây và sửa timing.
 
 Trong 9 góc STA sau đi dây, setup có biên nhỏ nhất tại `max_ss_100C_1v60`, còn hold thấp nhất tại `min_ff_n40C_1v95`. Cả hai biên đều dương. Theo cách ước lượng của đề, Tmin ≈ 20 − 13,283 = 6,717 ns và fmax ≈ 1000 / 6,717 = **148,88 MHz**. Cần chạy lại để xác nhận nếu dùng tần số này.
+
+## Bước 5 – Layout
+
+DEF dùng 1.000 đơn vị cho 1 µm. Khung die từ (0, 0) đến (113935, 124655) có kích thước **113,935 × 124,655 µm**. Diện tích tính được 14.202,567425 µm², khớp với metrics sau làm tròn.
+
+![Các lớp liên kết của mul16 ở chu kỳ 20 ns](layout.png)
+
+Ảnh KLayout từ GDSII ở 20 ns. Li1 màu xám, met1 xanh lam, met2 vàng, met3 xanh lục, met4 đỏ.
+
+- DEF có 72 chân kể cả nguồn. Các chân clk, rst và a[0] nằm bên trái trên met3. Chân p[0] ở cạnh trên trên met2.
+- 37 hàng cell chạy ngang, cách nhau 2,72 µm. KLayout đếm được 87 flip-flop loại dfxtp_1. CTS tạo 9 bộ đệm để phân phối clock cho 87 điểm nhận.
+- VPWR và VGND chạy dọc các hàng trên met1, nối với các dải nguồn đứng trên met4.
+- Li1 nối cục bộ. Ở cấp đỉnh, met1 và met3 chủ yếu chạy ngang, met2 chủ yếu chạy dọc. Không thấy đường met5 trên lớp vẽ 72/20.
+
+## Bước 6 – DRC, LVS và antenna
+
+| Kiểm tra | Kết quả |
+|---|---|
+| Router / Magic / KLayout DRC | 0 / 0 / 0 lỗi |
+| Netgen LVS | Circuits match uniquely. |
+| Thiết bị sau khi Netgen gộp song song | Layout 607, netlist 607 |
+| Số net | Layout 637, netlist 637 |
+| Antenna | 0 net và 0 chân vi phạm |
+
+DRC xác nhận hình học thỏa các luật đã kiểm tra. LVS xác nhận mạch trích xuất khớp với netlist. Số thiết bị trong báo cáo LVS là số sau khi gộp nên không dùng để thay thế số cell ở bước 4.
