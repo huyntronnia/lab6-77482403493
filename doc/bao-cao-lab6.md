@@ -4,7 +4,7 @@
 
 ## Bước 1 – Tổng hợp nhanh bằng Yosys
 
-Yosys 0.33 báo `Latch inferred for signal \\mul16.\\tong from always_comb process`. Verilator chỉ ra khối bắt đầu ở dòng 50. Dòng 51 của `rtl/mul16.sv` chỉ gán `tong` khi `mplier[0]` bằng 1. Khi bit này bằng 0, 32 bit của tổng phải giữ giá trị cũ, dẫn đến suy diễn latch.
+Yosys 0.33 báo `Latch inferred for signal \mul16.\tong from always_comb process`. Verilator chỉ ra khối bắt đầu ở dòng 50. Dòng 51 của `rtl/mul16.sv` chỉ gán `tong` khi `mplier[0]` bằng 1. Khi bit này bằng 0, 32 bit của tổng phải giữ giá trị cũ, dẫn đến suy diễn latch.
 
 Tôi đổi `if (mplier[0]) tong = acc + mcand;` thành `tong = acc + mcand;`. Khối tuần tự vẫn chỉ cập nhật `acc` khi bit nhân bằng 1. Vì vậy giá trị cũ của `tong` không được dùng khi bit nhân bằng 0. Cả trước và sau khi sửa, smoke test đạt 206/206 và testbench đầy đủ đạt 308/308.
 
@@ -41,7 +41,7 @@ DEF dùng 1.000 đơn vị cho 1 µm. Khung die từ (0, 0) đến (113935, 1246
 
 Ảnh KLayout từ GDSII ở 20 ns. Li1 màu xám, met1 xanh lam, met2 vàng, met3 xanh lục, met4 đỏ.
 
-- DEF có 72 chân kể cả nguồn. Các chân clk, rst và a[0] nằm bên trái trên met3. Chân p[0] ở cạnh trên trên met2.
+- DEF có 72 chân kể cả nguồn. Các chân clk, rst và a[0] nằm bên trái trên met3. Chân p[0] ở cạnh trên, thuộc lớp met2.
 - 37 hàng cell chạy ngang, cách nhau 2,72 µm. KLayout đếm được 87 flip-flop loại dfxtp_1. CTS tạo 9 bộ đệm để phân phối clock cho 87 điểm nhận.
 - VPWR và VGND chạy dọc các hàng trên met1, nối với các dải nguồn đứng trên met4.
 - Li1 nối cục bộ. Ở cấp đỉnh, met1 và met3 chủ yếu chạy ngang, met2 chủ yếu chạy dọc. Không thấy đường met5 trên lớp vẽ 72/20.
@@ -57,3 +57,25 @@ DEF dùng 1.000 đơn vị cho 1 µm. Khung die từ (0, 0) đến (113935, 1246
 | Antenna | 0 net và 0 chân vi phạm |
 
 DRC xác nhận hình học thỏa các luật đã kiểm tra. LVS xác nhận mạch trích xuất khớp với netlist. Số thiết bị trong báo cáo LVS là số sau khi gộp nên không dùng để thay thế số cell ở bước 4.
+
+## Bước 7 – Thử rút ngắn chu kỳ
+
+Từ kết quả bước 4, tôi chọn ⌊6,717 / 2⌋ = **3 ns**. Lần chạy `RUN_2026-12-23_14-25-14` kéo dài 116 giây và trả mã 2 vì `Checker.SetupViolations` phát hiện vi phạm setup.
+
+| Chỉ số sau đi dây | 20 ns | 3 ns |
+|---|---:|---:|
+| Số cell | 735 | 840 |
+| Diện tích cell (µm²) | 5.793,06 | 7.100,56 |
+| Setup worst slack (ns) | +13,2830 | −2,7164 |
+| Số vi phạm setup trên 9 góc | 0 | 256 |
+| Góc setup xấu nhất | max_ss_100C_1v60 | max_ss_100C_1v60 |
+| Hold worst slack (ns) | +0,1033 | +0,1022 |
+| Số vi phạm hold | 0 | 0 |
+
+Ở 3 ns, ba góc chậm có 84 + 80 + 84 = 248 vi phạm, ba góc điển hình có 3 + 2 + 3 = 8, còn ba góc nhanh đều đạt. Tổng 256 là số lượt vi phạm cộng qua các góc, một điểm nhận có thể được đếm nhiều lần. Công cụ dùng thêm 105 cell (+14,29%) và 1.307,50 µm² (+22,57%) nhưng vẫn thiếu 2,7164 ns trên đường xấu nhất. Bản nộp giữ chu kỳ 20 ns.
+
+### Đối chiếu kết quả
+
+- Lấy timing từ dòng Overall trong `54-openroad-stapostpnr/summary.rpt`. Lần chạy 3 ns không tạo `final/metrics.csv`, nên tôi so sánh cùng chỉ số ở `54-openroad-stapostpnr/state_out.json` và kiểm tra lại tại `74-misc-reportmanufacturability/state_out.json`. Các giá trị trùng nhau.
+- Ở 20 ns, 441 cảnh báo `TIMESCALEMOD` của bước lint trong OpenLane thuộc tệp mô hình thư viện `.bb.v` thiếu chỉ thị timescale. Không còn cảnh báo latch trong RTL. Flow dùng SDC mặc định vì cấu hình của bài chỉ có bốn biến.
+- Để chạy lại, dùng `make lint`, `make synth`, `make sim`, `make sim TB_TOP=tb_mul16`, rồi `python3 -m openlane --dockerized config.json` trong thư mục gốc repo. Kết quả GDSII nằm tại `runs/RUN_…/final/gds/mul16.gds` của lần chạy đạt 20 ns.
