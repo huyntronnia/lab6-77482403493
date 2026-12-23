@@ -8,3 +8,27 @@ Yosys 0.33 báo `Latch inferred for signal \\mul16.\\tong from always_comb proce
 
 Tôi đổi `if (mplier[0]) tong = acc + mcand;` thành `tong = acc + mcand;`. Khối tuần tự vẫn chỉ cập nhật `acc` khi bit nhân bằng 1. Vì vậy giá trị cũ của `tong` không được dùng khi bit nhân bằng 0. Cả trước và sau khi sửa, smoke test đạt 206/206 và testbench đầy đủ đạt 308/308.
 
+Sau khi sửa, Verilator không còn cảnh báo. Yosys tổng hợp được **364 cell, 87 flip-flop và 0 latch**. Datapath có 32 + 32 + 16 + 4 = 84 bit cho acc, mcand, mplier và cnt. FSM khai báo 2 bit nên RTL có 86 bit thanh ghi. Nhật ký Yosys ghi `mapping auto encoding to one-hot` cho 3 trạng thái. Do đó phần cứng dùng 84 + 3 = 87 flip-flop, khớp tổng 30 DFFE + 3 DFF + 2 SDFFCE + 52 SDFFE.
+
+## Bước 2 – Cấu hình
+
+OpenLane 2.3.10 đọc `rtl/mul16.sv` với module đỉnh `mul16`, cổng clock `clk` và chu kỳ 20 ns (50 MHz). Thiết kế dùng PDK sky130A, thư viện sky130_fd_sc_hd. Chu kỳ này là ràng buộc tổng hợp và phân tích timing. Clock 10 ns trong testbench chỉ dùng để mô phỏng chức năng.
+
+## Bước 3 – Chạy OpenLane
+
+Lần chạy `RUN_2026-12-23_14-22-14` hoàn tất 78/78 bước trong 96 giây (1,60 phút, gồm khởi động container). OpenLane báo `Flow complete.` và trả mã 0. Dòng cuối của phần cảnh báo là `documentation for 'VSRC_LOC_FILES'.` Do chưa đặt vị trí nguồn ngoài, kết quả sụt áp IR chỉ có giá trị tham khảo.
+
+## Bước 4 – Tổng hợp và timing ở 20 ns
+
+| Chỉ số | Kết quả |
+|---|---:|
+| Số cell theo design__instance__count | 735 |
+| Diện tích cell | 5.793,06 µm² |
+| Diện tích die | 14.202,6 µm² |
+| Setup worst slack | +13,2830 ns |
+| Hold worst slack | +0,1033 ns |
+| Số vi phạm setup / hold | 0 / 0 |
+
+Netlist cuối có 87 cell `sky130_fd_sc_hd__dfxtp_1`, khớp với Yosys. Tổng số cell thay đổi do ánh xạ sang thư viện SKY130 và chèn thêm bộ đệm khi đặt, đi dây và sửa timing.
+
+Trong 9 góc STA sau đi dây, setup có biên nhỏ nhất tại `max_ss_100C_1v60`, còn hold thấp nhất tại `min_ff_n40C_1v95`. Cả hai biên đều dương. Theo cách ước lượng của đề, Tmin ≈ 20 − 13,283 = 6,717 ns và fmax ≈ 1000 / 6,717 = **148,88 MHz**. Cần chạy lại để xác nhận nếu dùng tần số này.
